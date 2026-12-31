@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#020604">
+<title>Pool Control</title>
+<script src="private/themes.js"></script>
+<script src="theme.js"></script>
+<link rel="icon" href="data:,">
+<style>
+/* Same look and class names as Miner Control, so the same themes work here. */
+:root{
+  --bg:#020604;--panel:rgba(4,18,10,.82);--line:#0f5f2c;--line-hi:#19c45a;
+  --g:#39ff7a;--g-dim:#2fc466;--g-mute:#22994f;--txt:#b9ffd0;
+  --g-rgb:57,255,122;--line-rgb:15,95,44;--dlg:#03100a;--fill0:#0e7a37;
+  --warn:#ffb020;--bad:#ff3b4e;--orange:#ff9f1c;
+  --font:"Courier New",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--font)}
+body{min-height:100vh;overflow-x:hidden;font-size:14px;line-height:1.45}
+#rain{position:fixed;inset:0;z-index:0;opacity:.13;pointer-events:none}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+.wrap{position:relative;z-index:2;max-width:1400px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 40px calc(16px + env(safe-area-inset-left))}
+.glow{color:var(--g);text-shadow:0 0 6px rgba(var(--g-rgb),.55),0 0 18px rgba(var(--g-rgb),.25)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px}
+.brand{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.brand h1{margin:0;font-size:22px;letter-spacing:2px}
+.brand .sub{color:var(--g-dim)}
+.cursor{display:inline-block;width:10px;height:18px;background:var(--g);margin-left:4px;vertical-align:-2px;animation:blink 1s steps(1) infinite;box-shadow:0 0 8px var(--g)}
+@keyframes blink{50%{opacity:0}}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line-hi);color:var(--g);font-size:12px;padding:5px 9px;min-height:32px;display:inline-flex;align-items:center;background:rgba(var(--g-rgb),.07);letter-spacing:.5px;white-space:nowrap}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--g);margin-right:6px;box-shadow:0 0 8px var(--g);animation:pulse 2s infinite}
+.chip.off{color:var(--bad);border-color:var(--bad)}.chip.off .dot{background:var(--bad);box-shadow:none}
+@keyframes pulse{50%{opacity:.35}}
+button{font-family:var(--font);cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button.chip:hover{background:rgba(var(--g-rgb),.18)}
+.langs button{background:none;border:0;color:var(--g-mute);font:inherit;padding:4px 6px;letter-spacing:.5px}
+.langs button:hover{color:var(--g)}
+.langs button.on{color:var(--g);font-weight:bold;text-shadow:0 0 6px rgba(var(--g-rgb),.55)}
+.panel{background:var(--panel);border:1px solid var(--line);position:relative;box-shadow:inset 0 0 24px rgba(var(--g-rgb),.05)}
+.panel:hover{border-color:var(--line-hi)}
+.panel::before,.panel::after{content:"";position:absolute;width:10px;height:10px;border:1px solid var(--g)}
+.panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.label{font-size:12px;color:var(--g-dim);letter-spacing:1.2px;text-transform:uppercase}
+.sec{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:26px 0 12px}
+main>.sec:first-child{margin-top:0}
+h2{margin:0;font-size:15px;letter-spacing:1.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:16px;align-items:start}
+.miner,.poolcard{padding:16px;min-width:0}
+.miner.warnbox{border-color:var(--warn)}.miner.offbox{border-color:var(--bad)}
+.m-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.m-head>div{min-width:0}
+.fold{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;flex:1;min-width:0}
+.fold .caret{display:inline-block;color:var(--g-mute);width:1.1em}
+.poolcard .fold{width:100%}
+.fold:hover .caret{color:var(--g)}
+.m-hash{font-size:20px;font-weight:bold;margin-top:4px}
+.sched{font-size:12.5px;color:var(--g-dim);margin-top:10px;overflow-wrap:anywhere}.sched:empty{display:none}
+.bnote{font-size:12px;color:var(--g-mute);margin-top:4px;overflow-wrap:anywhere}.bnote:empty{display:none}
+.srow{border:1px solid var(--line);padding:10px;display:grid;gap:10px;margin-bottom:10px}
+.srow .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.srow .last{display:flex;gap:4px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.days{display:flex;gap:4px;flex-wrap:wrap}
+.day{background:none;border:1px solid var(--line);color:var(--g-mute);min-width:36px;min-height:34px;font-size:12px;padding:2px}
+.day[aria-pressed=true]{background:rgba(var(--g-rgb),.18);border-color:var(--g);color:var(--g);font-weight:bold}
+.closed .more{display:none}
+[hidden]{display:none!important}
+dialog.cover::backdrop{background:var(--bg)}
+.pw{display:grid;gap:12px;border-top:1px dashed var(--line);padding-top:14px}
+#moreEv{margin-top:10px}
+.m-name{font-size:17px;font-weight:bold;overflow-wrap:anywhere}
+.m-meta{font-size:12.5px;color:var(--g-mute);margin-top:4px;overflow-wrap:anywhere}
+.m-state{font-size:11px;padding:3px 8px;border:1px solid var(--g);color:var(--g);white-space:nowrap}
+.badges{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;flex:0 1000 auto;min-width:min-content!important}.badges>:first-child{white-space:nowrap!important}
+/* status dot: green means running, in every theme */
+.m-state::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#2ee66b;box-shadow:0 0 6px #2ee66b}
+.m-state.warn::before{background:var(--warn);box-shadow:none}.m-state.off::before{background:var(--bad);box-shadow:none}.m-state.idle::before{background:#8b8b8b;box-shadow:none}
+.m-state.warn{border-color:var(--warn);color:var(--warn)}
+.m-state.off{border-color:var(--bad);color:var(--bad)}
+.m-state.idle{border-color:var(--g-mute);color:var(--g-mute)}
+.alertline{font-size:12px;color:var(--warn);border:1px solid rgba(255,176,32,.5);padding:6px 8px;margin-top:10px;overflow-wrap:anywhere}
+.alertline.bad{color:var(--bad);border-color:rgba(255,59,78,.5)}
+dl{margin:14px 0 0;font-size:13px}
+dl>div{display:flex;justify-content:space-between;gap:14px;padding:5px 0;border-bottom:1px dashed rgba(var(--line-rgb),.8)}
+dt{color:var(--g-dim);white-space:nowrap}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.m-foot,.btns{display:flex;gap:8px;flex-wrap:wrap}.m-foot{margin-top:14px;justify-content:flex-end}
+label{display:block;font-size:12.5px;color:var(--g-dim)}
+.miner label{margin-top:10px}
+input,select{display:block;width:100%;margin-top:4px;background:#000;border:1px solid var(--line);color:var(--g);font-family:var(--font);padding:8px;font-size:16px;min-height:40px;border-radius:0}
+input::placeholder{color:var(--g-mute);opacity:.7}
+input:focus,select:focus{outline:none;border-color:var(--g)}
+button:focus-visible{outline:2px solid var(--txt);outline-offset:2px}
+label.tog{display:flex;align-items:center;gap:10px;color:var(--txt);cursor:pointer}
+label.tog input{width:18px;height:18px;min-height:0;margin:0;flex:none;accent-color:var(--g)}
+.btn,.x{font-size:13px;min-height:36px;padding:7px 14px}
+.btn{background:var(--g);color:var(--bg);border:0;font-weight:bold;box-shadow:0 0 12px rgba(var(--g-rgb),.45)}
+.btn:hover{background:var(--txt)}
+.x{background:none;border:1px solid var(--line);color:var(--g-dim)}
+.x:hover{border-color:var(--g);color:var(--g)}
+.x.del{color:var(--bad)}.x.del:hover{border-color:var(--bad)}
+.log{padding:12px 16px;font-size:13px}
+.log ul{list-style:none;margin:0;padding:0}
+.log li{padding:5px 0;border-bottom:1px dashed rgba(var(--line-rgb),.6);display:flex;gap:10px;overflow-wrap:anywhere}
+.log li:last-child{border:0}
+.log li .t{color:var(--g-mute);flex:none}
+.wrn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--g)}.dim{color:var(--g-mute)}
+.empty{border:1px dashed var(--line);padding:18px;color:var(--g-mute)}
+.lit{text-transform:none!important}
+dialog{background:var(--dlg);color:var(--txt);border:1px solid var(--g);font-family:var(--font);width:min(500px,calc(100vw - 24px));padding:0;box-shadow:0 0 40px rgba(var(--g-rgb),.25)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.dlg-h{padding:14px 16px;border-bottom:1px solid var(--line)}
+.dlg-b{padding:14px 16px;display:grid;gap:12px}
+.dlg-b p{margin:0;font-size:13px;overflow-wrap:anywhere}.dlg-b p:empty{display:none}
+.dlg-f{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 16px}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:10px}.row.half{grid-template-columns:1fr 1fr}
+.hit{padding:10px 0;border-top:1px dashed var(--line)}.hit .btns{margin-top:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--dlg);border:1px solid var(--g);padding:10px 16px;max-width:92vw;z-index:9}
+#toast[hidden]{display:none}#toast.bad{border-color:var(--bad)}
+/* closed cards side by side have the same size; an open card does not stretch the others */
+@media (min-width:750px){
+  .grid:not(:has(>:not(.closed))){align-items:stretch;grid-auto-rows:1fr}
+  .grid:has(.bnote:not(:empty)) .bnote:empty{display:block;min-height:1.45em}
+  .grid:has(.sched:not(:empty)) .sched:empty{display:block;min-height:1.45em}
+}
+@media (max-width:520px){.badges{flex-direction:column;align-items:flex-end;flex-wrap:nowrap}.brand h1{font-size:18px}.m-state{white-space:normal;text-align:right}}
+@media (prefers-reduced-motion:reduce){.cursor,.chip .dot{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div class="wrap">
+  <header>
+    <div class="brand"><h1 class="glow">&gt;_ <span>POOL CONTROL</span><span class="cursor"></span></h1><span class="sub" data-i="sub"></span></div>
+    <div class="chips">
+      <span class="chip" id="connChip"><span class="dot"></span><span id="conn"></span></span>
+      <span class="chip langs" id="langs" data-it="lang.title"><button data-l="de">DE</button><button data-l="en">EN</button></span>
+      <button class="chip" id="logBtn" hidden></button>
+      <button class="chip" id="openSet" data-i="set.btn"></button>
+    </div>
+  </header>
+  <main id="main">
+  <div class="sec"><h2 class="glow" data-i="miners"></h2><div class="btns"><button class="x" id="findMiner" data-i="find"></button><button class="btn" id="addMiner" data-i="addMiner"></button></div></div>
+  <div id="miners" class="grid"></div>
+  <div class="sec"><h2 class="glow" data-i="pools"></h2><button class="btn" id="addPool" data-i="addPool"></button></div>
+  <div id="pools" class="grid"></div>
+  <div class="sec"><h2 class="glow" data-i="events"></h2></div>
+  <div class="panel log"><ul id="events"></ul><button class="x" id="moreEv"></button></div>
+  </main>
+</div>
+
+<dialog id="poolDlg"><form method="dialog">
+  <div class="dlg-h"><h2 class="glow" id="poolTitle"></h2></div>
+  <div class="dlg-b">
+    <div class="row"><label><span data-i="f.name"></span><input name="name" maxlength="60" data-ip="ph.pool"></label><label><span data-i="f.coin"></span><input name="coin" maxlength="12" placeholder="BTC"></label></div>
+    <div class="row"><label><span data-i="f.host"></span><input name="host" data-ip="ph.host" autocapitalize="off" spellcheck="false"></label><label><span data-i="f.port"></span><input name="port" inputmode="numeric" placeholder="3333"></label></div>
+    <label><span data-i="f.algo"></span><select name="algo"><option value="sha256">SHA-256 (BTC, BCH)</option><option value="scrypt">Scrypt (LTC, DOGE, DGB)</option></select></label>
+    <label><span data-i="f.user"></span><input name="user" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <label><span data-i="f.pass"></span><input name="pass" placeholder="x" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <label class="tog"><input type="checkbox" name="appendWorker"><span data-i="f.append"></span></label>
+    <label class="tog"><input type="checkbox" name="tls"><span data-i="f.tls"></span></label>
+    <p id="poolMsg" role="status"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" data-act="save" data-i="save"></button><button type="button" class="x" data-act="test" data-i="test"></button><button type="button" class="x" data-act="close" data-i="cancel"></button><button type="button" class="x del" data-act="del" data-i="del"></button></div>
+</form></dialog>
+
+<dialog id="minerDlg"><form method="dialog">
+  <div class="dlg-h"><h2 class="glow" id="minerTitle"></h2></div>
+  <div class="dlg-b">
+    <label><span data-i="f.minerName"></span><input name="name" maxlength="40" data-ip="ph.miner"></label>
+    <label><span data-i="f.serverPort"></span><input name="port" inputmode="numeric"></label>
+    <div class="row half"><label><span data-i="f.lan"></span><input name="lan" maxlength="100" placeholder="192.168.1.42" autocapitalize="off" spellcheck="false"></label><label><span data-i="f.wlan"></span><input name="wlan" maxlength="100" placeholder="192.168.1.43" autocapitalize="off" spellcheck="false"></label></div>
+    <p id="minerMsg" role="status"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" data-act="save" data-i="save"></button><button type="button" class="x" data-act="close" data-i="cancel"></button><button type="button" class="x del" data-act="del" data-i="del"></button></div>
+</form></dialog>
+
+<dialog id="scanDlg"><form method="dialog">
+  <div class="dlg-h"><h2 class="glow" data-i="find.title"></h2></div>
+  <div class="dlg-b">
+    <label><span data-i="find.net"></span><input name="range" maxlength="100" placeholder="192.168.1.0/24" autocapitalize="off" spellcheck="false"></label>
+    <p id="scanMsg" role="status"></p>
+    <div id="hits"></div>
+  </div>
+  <div class="dlg-f"><button type="submit" class="btn" id="scanGo" data-i="find"></button><button type="button" class="x" id="scanClose" data-i="close"></button></div>
+</form></dialog>
+
+<dialog id="schedDlg"><form method="dialog">
+  <div class="dlg-h"><h2 class="glow" id="schedTitle"></h2></div>
+  <div class="dlg-b">
+    <label><span data-i="sc.mode"></span><select id="schedMode"><option value="off" data-i="sc.off"></option><option value="time" data-i="sc.time"></option><option value="cycle" data-i="sc.cycle"></option></select></label>
+    <label id="schedNormal"><span data-i="sc.normal"></span><select id="schedPool"></select></label>
+    <div id="schedList"><div id="schedRows"></div><button type="button" class="x" id="schedAdd"></button></div>
+    <p class="dim" id="schedNote"></p>
+    <p id="schedMsg" role="status"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="schedSave" data-i="save"></button><button type="button" class="x" id="schedClose" data-i="cancel"></button></div>
+</form></dialog>
+
+<dialog id="loginDlg"><form method="dialog">
+  <div class="dlg-h"><h2 class="glow" data-i="pw.login"></h2></div>
+  <div class="dlg-b">
+    <p id="loginText"></p>
+    <label><span data-i="pw.password"></span><input type="password" id="loginPw" autocomplete="current-password" maxlength="200"></label>
+    <p id="loginMsg" role="status"></p>
+    <p class="dim" data-i="pw.forgot"></p>
+  </div>
+  <div class="dlg-f"><button class="btn" data-i="pw.go"></button><button type="button" class="x" id="loginCancel" data-i="cancel"></button></div>
+</form></dialog>
+
+<dialog id="setDlg"><form method="dialog">
+  <div class="dlg-h"><h2 class="glow" data-i="set.title"></h2></div>
+  <div class="dlg-b">
+    <label><span data-i="set.theme"></span><select id="theme"></select></label>
+    <label class="tog"><input type="checkbox" id="rainOn"><span data-i="set.rain"></span></label>
+    <p class="dim" data-i="set.note"></p>
+    <div class="pw" id="pwBox">
+      <h2 class="glow" data-i="pw.title"></h2>
+      <p class="wrn" id="pwOff" data-i="pw.off"></p>
+      <p class="dim" id="pwFixed" data-i="e.fixedPassword"></p>
+      <label id="pwAuto"><span data-i="pw.auto"></span><select id="autoOut"><option value="15" data-i="pw.auto15"></option><option value="60" data-i="pw.auto60"></option><option value="1440" data-i="pw.auto1440"></option><option value="43200" data-i="pw.auto43200"></option></select></label>
+      <label id="pwCur"><span data-i="pw.current"></span><input type="password" name="current" autocomplete="current-password" maxlength="200"></label>
+      <div class="row half" id="pwNew"><label><span data-i="pw.next"></span><input type="password" name="next" autocomplete="new-password" maxlength="200"></label><label><span data-i="pw.repeat"></span><input type="password" name="repeat" autocomplete="new-password" maxlength="200"></label></div>
+      <p id="pwMsg" role="status"></p>
+      <div class="btns"><button type="button" class="x" id="pwSet"></button><button type="button" class="x del" id="pwDel" data-i="pw.remove"></button></div>
+      <p class="dim" id="pwNote" data-i="pw.note"></p>
+    </div>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="setClose" data-i="close"></button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="i18n.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+let S = null, drawn = -1, editId = null, toastTimer, online = null;
+
+// ---------- language ----------
+let lang = I18N.LANGS.includes(store.get('mc.lang')) ? store.get('mc.lang') : /^de/i.test(navigator.language) ? 'de' : 'en';
+// A private theme may bring its own words, chosen by a class on <html> (as in Miner Control).
+function t(k, a) {
+  const words = window.MC_PRIVATE?.words || {};
+  const cls = Object.keys(words).find(c => document.documentElement.classList.contains(c));
+  const own = cls && /^st\./.test(k) ? words[cls][k] : undefined;
+  return own !== undefined ? own : I18N.tr(lang, k, a);
+}
+const num = n => n.toLocaleString(I18N.locale(lang), { maximumFractionDigits: 2 });
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const e of document.querySelectorAll('[data-i]')) e.textContent = t(e.dataset.i);
+  for (const e of document.querySelectorAll('[data-ip]')) e.placeholder = t(e.dataset.ip);
+  for (const e of document.querySelectorAll('[data-it]')) e.title = t(e.dataset.it);
+  for (const b of $('langs').querySelectorAll('button')) { b.className = b.dataset.l === lang ? 'on' : ''; b.setAttribute('aria-pressed', b.dataset.l === lang); }
+  $('theme').replaceChildren(...MCTheme.list.map(n => el('option', { value: n, textContent: MCTheme.label(n) || t('theme.' + n) })));
+  $('theme').value = MCTheme.get();
+  showConn();
+  showPassword();
+  if (S) { draw(); update(); }
+}
+$('langs').onclick = e => { if (e.target.dataset.l) { lang = e.target.dataset.l; store.set('mc.lang', lang); applyLang(); } };
+
+// ---------- helpers ----------
+// All values are set as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+async function call(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'X-Pool-Control': '1', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ k: 'e.server' }));
+  if (r.status === 401 && await askLogin()) return call(method, url, body); // logged in again: go on where it stopped
+  if (!r.ok || d.k === 'e.server') throw new Error(d.k ? t(d.k, d.a) : d.error);
+  return d;
+}
+function toast(text, bad) {
+  $('toast').textContent = text; $('toast').className = bad ? 'bad' : ''; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 4000);
+}
+const poolName = p => p ? (p.coin ? `${p.name} (${p.coin})` : p.name) : '–';
+const pool = id => S.pools.find(p => p.id === id);
+function hash(h) {
+  if (h === null) return t('measuring');
+  const u = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s']; let i = 0;
+  while (h >= 1000 && i < 5) { h /= 1000; i++; }
+  return num(h) + ' ' + u[i];
+}
+const msg = (id, text, cls = 'bad') => { $(id).textContent = text; $(id).className = cls; };
+
+// ---------- cards ----------
+// Closed cards show name, state, hashrate, both pools and warnings. Which ones are open is stored per device.
+const opened = new Set((store.get('pc.open') || '').split(',').filter(Boolean));
+let allEvents = false;
+function fold(id, ...content) {
+  const caret = el('span', { className: 'caret' });
+  const b = el('button', { type: 'button', className: 'fold' }, ...content);
+  content[0].prepend(caret);
+  const show = () => {
+    const open = opened.has(id);
+    caret.textContent = open ? '▾' : '▸';
+    b.setAttribute('aria-expanded', open);
+    $('card' + id)?.classList.toggle('closed', !open);
+  };
+  b.onclick = () => {
+    if (!opened.delete(id)) opened.add(id);
+    store.set('pc.open', [...opened].filter(x => [...S.miners, ...S.pools].some(y => y.id === x)).join(','));
+    show();
+  };
+  show();
+  return b;
+}
+function select(m, key, emptyText) {
+  const s = el('select', { id: key + m.id });
+  s.append(el('option', { value: '', textContent: emptyText }));
+  for (const p of S.pools) if (key === 'poolId' || p.id !== m.normalPoolId || (m.schedule && m.schedule.mode !== 'off')) s.append(el('option', { value: p.id, textContent: poolName(p) }));
+  s.value = m[key] || '';
+  s.onchange = async () => {
+    try {
+      await call('POST', `/api/miners/${m.id}/select`, { [key]: s.value });
+      const timed = key === 'poolId' && m.schedule && m.schedule.mode !== 'off';
+      toast(t(timed ? 'sc.setHand' : key === 'poolId' ? 'setPool' : 'setBackup', { miner: m.name, pool: s.value ? pool(s.value).name : t('nobody') }));
+    } catch (e) { toast(e.message, true); }
+    drawn = -1; s.blur(); refresh();
+  };
+  return s;
+}
+function draw() {
+  $('miners').replaceChildren(...S.miners.map(m => el('article', { className: 'panel miner', id: 'card' + m.id },
+    el('div', { className: 'm-head' }, fold(m.id, el('div', { className: 'm-name' }, el('span', { textContent: m.name })), el('div', { className: 'm-hash glow', id: 'hs' + m.id })), 
+      el('div', { className: 'badges' }, el('span', { id: 'sb' + m.id, hidden: true }), el('span', { className: 'm-state', id: 'st' + m.id }))),
+    el('label', {}, t('pool'), select(m, 'poolId', t('choose'))),
+    el('label', {}, t('backup'), select(m, 'backupId', t('none'))),
+    el('div', { className: 'bnote', id: 'bn' + m.id }), el('div', { className: 'sched', id: 'sc' + m.id }), el('div', { id: 'al' + m.id }), el('dl', { className: 'more', id: 'dl' + m.id }),
+    el('div', { className: 'm-foot more' }, el('button', { className: 'x', textContent: t('sc.btn'), onclick: () => guard(() => openSchedule(S.miners.find(x => x.id === m.id) || m)) }),
+      el('button', { className: 'x', textContent: t('edit'), onclick: () => guard(() => openMiner(S.miners.find(x => x.id === m.id) || m)) })))));
+  if (!S.miners.length) $('miners').append(el('div', { className: 'empty', textContent: t(S.pools.length ? 'noMiners' : 'noMinersYet') }));
+  $('pools').replaceChildren(...S.pools.map(p => el('article', { className: 'panel poolcard' + (opened.has(p.id) ? '' : ' closed'), id: 'card' + p.id },
+    fold(p.id, el('div', { className: 'm-name' }, el('span', { textContent: poolName(p) })),
+      el('div', { className: 'm-meta lit', textContent: `${p.host}:${p.port}${p.tls ? ' (TLS)' : ''} · ${p.algo === 'scrypt' ? 'Scrypt' : 'SHA-256'}` })),
+    el('div', { className: 'm-meta lit more', textContent: t('login', { user: p.user + (p.appendWorker ? '.' + t('minerTag') : '') }) }),
+    el('div', { className: 'm-foot more' }, el('button', { className: 'x', textContent: t('edit'), onclick: () => guard(() => openPool(pool(p.id))) })))));
+  if (!S.pools.length) $('pools').append(el('div', { className: 'empty', textContent: t('noPools') }));
+  drawn = S.version + '|' + !!S.locked;
+}
+function update() {
+  for (const m of S.miners) {
+    const st = $('st' + m.id); if (!st) continue;
+    const a = pool(m.poolId), b = pool(m.backupId), alerts = [];
+    let state = ['st.off', 'idle'];
+    if (m.error) { state = ['s.error', 'off']; alerts.push([m.errorKey ? t(m.errorKey.k, m.errorKey.a) : m.error, 'bad']); }
+    else if (!m.poolId) { state = ['s.noPool', 'warn']; alerts.push([t('a.noPool')]); }
+    else if (m.activePoolId && m.authorized === false) { state = ['s.auth', 'off']; alerts.push([t('a.auth', { err: m.authError }), 'bad']); }
+    else if (m.activePoolId && m.activePoolId !== m.poolId) { state = ['s.backup', 'warn']; alerts.push([t('a.backup')]); }
+    else if (m.activePoolId) state = ['st.online', ''];
+    else if (m.connections) state = ['s.connecting', 'warn'];
+    $('bn' + m.id).textContent = a && b && a.coin && b.coin && a.coin !== b.coin ? t('backupCoin', { coin: b.coin }) : '';
+    if (m.addresses.length && m.ips.some(ip => !m.addresses.includes(ip))) alerts.push([t('a.ip')]);
+    st.textContent = t(state[0]); st.className = 'm-state ' + state[1];
+    $('hs' + m.id).textContent = m.activePoolId ? hash(m.hashrate) : '–';
+    $('card' + m.id).className = 'panel miner' + (opened.has(m.id) ? '' : ' closed') + ({ warn: ' warnbox', off: ' offbox' }[state[1]] || '');
+    $('al' + m.id).replaceChildren(...alerts.map(([text, c = '']) => el('div', { className: 'alertline ' + c, textContent: text })));
+    const sel = $('poolId' + m.id); // a schedule changes the pool without a new configuration
+    if (sel !== document.activeElement) sel.value = m.poolId || '';
+    const badge = $('sb' + m.id);
+    badge.hidden = !m.schedule || m.schedule.mode === 'off';
+    badge.textContent = t(m.byHand ? 'sc.badgeHand' : 'sc.badge'); badge.className = 'm-state' + (m.byHand ? ' idle' : '');
+    $('sc' + m.id).textContent = schedText(m);
+    const s = m.stats, total = s.accepted + s.rejected;
+    const kind = ip => ip === m.lan ? ` (${t('lan')})` : ip === m.wlan ? ` (${t('wlan')})` : '';
+    const rows = [[t('r.shares'), `${num(s.accepted)} / ${num(s.rejected)}${total ? ` (${num(s.rejected / total * 100)} %)` : ''}`],
+      [t('r.reply'), s.replyMs === null ? '–' : s.replyMs + ' ms'], [t('r.diff'), m.diff ? num(m.diff) : '–'],
+      [t('r.host'), location.hostname], [t('r.port'), String(m.port)], [t('r.ip'), m.ips.map(ip => ip + kind(ip)).join(', ') || '–']];
+    for (const [k, v] of [['lan', m.lan], ['wlan', m.wlan]]) if (v && !m.ips.includes(v)) rows.push(['IP ' + t(k), v]);
+    if (s.lastReject) rows.push([t('r.reject'), I18N.fill(lang, '{err}', { err: s.lastReject })]);
+    $('dl' + m.id).replaceChildren(...rows.map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))));
+  }
+  $('events').replaceChildren(...S.events.slice(0, allEvents ? 30 : 5).map(e => el('li', { className: { warn: 'wrn', error: 'bad' }[e.level] || '' },
+    el('span', { className: 't', textContent: new Date(e.t).toLocaleTimeString(I18N.locale(lang)) }), el('span', { textContent: t(e.k, e.a) }))));
+  $('moreEv').textContent = t(allEvents ? 'less' : 'more'); $('moreEv').hidden = S.events.length <= 5;
+}
+$('moreEv').onclick = () => { allEvents = !allEvents; update(); };
+function showConn() {
+  $('conn').textContent = t(online === null ? 'conn.load' : online ? 'conn.on' : 'conn.off');
+  $('connChip').className = online === false ? 'chip off' : 'chip';
+}
+async function refresh() {
+  let next = null;
+  try { next = await call('GET', '/api/state'); } catch { /* shown in the header */ }
+  online = !!next; showConn();
+  if (!next) return;
+  const ended = next.locked && S && !S.locked;
+  S = next;
+  showPassword();
+  // Do not rebuild while a pool dropdown is open.
+  if (ended || drawn !== S.version + '|' + !!S.locked && !document.activeElement?.closest('#miners select')) draw();
+  update();
+  if (ended) loggedOut();
+}
+
+// ---------- password ----------
+// Logged out, everything can be viewed. A change asks for the password and then goes on.
+let asking = null;
+function askLogin(text = t('pw.need'), cover = false) {
+  if (!asking) {
+    const d = $('loginDlg');
+    $('loginText').textContent = text; msg('loginMsg', ''); d.classList.toggle('cover', cover);
+    asking = new Promise(done => {
+      d.returnValue = '';
+      d.onclose = () => { asking = null; $('loginPw').value = ''; done(d.returnValue === 'ok'); };
+    });
+    d.showModal(); $('loginPw').focus();
+  }
+  return asking;
+}
+$('loginDlg').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  try { await call('POST', '/api/login', { password: $('loginPw').value }); await refresh(); $('loginDlg').close('ok'); }
+  catch (x) { msg('loginMsg', x.message); $('loginPw').select(); }
+};
+$('loginCancel').onclick = () => $('loginDlg').close();
+// Opens a form only after the login, with the full data.
+const guard = async open => { if (S && (!S.locked || (await askLogin() && !S.locked))) open(); };
+async function loggedOut() {
+  if (!$('poolDlg').open) { $('poolDlg').querySelector('form').reset(); return; }
+  // An open pool form shows wallet and password: cover it, but keep what was typed.
+  if (!await askLogin(t('pw.again'), true)) { $('poolDlg').close(); $('poolDlg').querySelector('form').reset(); }
+}
+$('logBtn').onclick = async () => {
+  if (S.locked) return askLogin();
+  try { await call('POST', '/api/logout'); toast(t('pw.loggedOut')); } catch (e) { toast(e.message, true); }
+  refresh();
+};
+// Clicks and keys count as activity, the regular refresh does not.
+let lastActive = 0;
+for (const type of ['pointerdown', 'keydown']) {
+  addEventListener(type, () => {
+    if (!S || S.locked || S.password === 'off' || Date.now() - lastActive < 60000) return;
+    lastActive = Date.now();
+    fetch('/api/active', { method: 'POST', headers: { 'X-Pool-Control': '1' } }).catch(() => {});
+  }, true);
+}
+$('autoOut').onchange = async e => {
+  try { await call('POST', '/api/logoutTime', { minutes: Number(e.target.value) }); msg('pwMsg', t('saved'), 'ok'); } catch (x) { msg('pwMsg', x.message); }
+  refresh();
+};
+function showPassword() {
+  const mode = S?.password;
+  $('pwBox').hidden = !S || !!S.locked;
+  $('logBtn').hidden = !S || mode === 'off'; $('logBtn').textContent = S?.locked ? '🔒 ' + t('pw.login') : t('pw.logout').toUpperCase();
+  $('pwAuto').hidden = mode === 'off';
+  if (S && document.activeElement !== $('autoOut')) $('autoOut').value = S.logoutMinutes;
+  $('pwOff').hidden = mode !== 'off'; $('pwFixed').hidden = mode !== 'fixed';
+  $('pwCur').hidden = $('pwDel').hidden = $('pwNote').hidden = mode !== 'on';
+  $('pwNew').hidden = $('pwSet').hidden = mode === 'fixed';
+  $('pwSet').textContent = t(mode === 'on' ? 'pw.change' : 'pw.set');
+}
+async function savePassword(remove) {
+  const f = $('setDlg').querySelector('form').elements;
+  if (!remove && f.next.value !== f.repeat.value) return msg('pwMsg', t('e.samePassword'));
+  if (!remove && !f.next.value) return msg('pwMsg', t('e.shortPassword'));
+  try {
+    await call('POST', '/api/password', { password: f.current.value, next: remove ? '' : f.next.value });
+    f.current.value = f.next.value = f.repeat.value = '';
+    await refresh();
+    msg('pwMsg', t(remove ? 'pw.removed' : 'pw.saved'), 'ok');
+  } catch (e) { msg('pwMsg', e.message); }
+}
+$('pwSet').onclick = () => savePassword(false);
+$('pwDel').onclick = () => savePassword(true);
+$('setClose').onclick = () => $('setDlg').close();
+$('setDlg').onclose = () => { for (const i of $('pwBox').querySelectorAll('input')) i.value = ''; msg('pwMsg', ''); };
+$('setDlg').querySelector('form').onsubmit = e => { e.preventDefault(); if (S && S.password !== 'fixed' && e.target.elements.next.value) savePassword(false); };
+
+// ---------- dialogs ----------
+function openPool(p) {
+  editId = p ? p.id : null;
+  const f = $('poolDlg').querySelector('form').elements;
+  $('poolTitle').textContent = t(p ? 'poolEdit' : 'poolNew');
+  for (const k of ['name', 'coin', 'host', 'port', 'user', 'pass']) f[k].value = p ? p[k] : '';
+  f.algo.value = p?.algo || 'sha256';
+  f.appendWorker.checked = p ? p.appendWorker : true; f.tls.checked = p ? p.tls : false;
+  $('poolDlg').querySelector('.del').hidden = !p; msg('poolMsg', ''); $('poolDlg').showModal();
+}
+function openMiner(m, preset = {}) {
+  editId = m ? m.id : null;
+  const f = $('minerDlg').querySelector('form').elements;
+  $('minerTitle').textContent = t(m ? 'minerEdit' : 'minerNew');
+  f.name.value = m ? m.name : preset.name || '';
+  f.lan.value = (m || preset).lan || ''; f.wlan.value = (m || preset).wlan || '';
+  let port = 3341; while (S.miners.some(x => x.port === port)) port++;
+  f.port.value = m ? m.port : port;
+  $('minerDlg').querySelector('.del').hidden = !m; msg('minerMsg', ''); $('minerDlg').showModal();
+}
+function wire(kind, values) {
+  const dlg = $(kind + 'Dlg'), url = `/api/${kind}s`;
+  const act = async a => {
+    if (a === 'close') return dlg.close();
+    if (a === 'del' && !confirm(t('delAsk'))) return;
+    if (a === 'test') msg(kind + 'Msg', t('test.running'), 'dim');
+    const buttons = dlg.querySelectorAll('button'); buttons.forEach(b => b.disabled = true);
+    try {
+      if (a === 'test') { const r = await call('POST', '/api/test', values()); msg(kind + 'Msg', t(r.k, r.a) + (r.ms !== null ? ` (${r.ms} ms)` : ''), r.ok ? 'ok' : 'bad'); }
+      else {
+        if (a === 'del') await call('DELETE', `${url}/${editId}`); else await call(editId ? 'PUT' : 'POST', editId ? `${url}/${editId}` : url, values());
+        dlg.close(); toast(t(a === 'del' ? 'deleted' : 'saved')); refresh();
+      }
+    } catch (e) { msg(kind + 'Msg', e.message); }
+    buttons.forEach(b => b.disabled = false);
+  };
+  dlg.onclick = e => { if (e.target.dataset.act) act(e.target.dataset.act); };
+  dlg.querySelector('form').onsubmit = e => { e.preventDefault(); act('save'); };
+  dlg.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); act('save'); } };
+}
+wire('pool', () => { const f = $('poolDlg').querySelector('form').elements; return { name: f.name.value, coin: f.coin.value, host: f.host.value, port: f.port.value, user: f.user.value, pass: f.pass.value, algo: f.algo.value, appendWorker: f.appendWorker.checked, tls: f.tls.checked }; });
+wire('miner', () => { const f = $('minerDlg').querySelector('form').elements; return { name: f.name.value, port: f.port.value, lan: f.lan.value, wlan: f.wlan.value }; });
+$('addPool').onclick = () => guard(() => openPool(null));
+$('addMiner').onclick = () => guard(() => openMiner(null));
+
+// ---------- schedule ----------
+function schedText(m) {
+  if (!m.schedule || m.schedule.mode === 'off') return '';
+  const n = m.nextChange;
+  if (!n) return t(m.byHand ? 'sc.handAlways' : 'sc.always');
+  const at = new Date(n.at), soon = n.at - Date.now() < 20 * 3600000;
+  const time = at.toLocaleString(I18N.locale(lang), { ...(soon ? {} : { weekday: 'short', day: '2-digit', month: '2-digit' }), hour: '2-digit', minute: '2-digit' });
+  return t(m.byHand ? 'sc.hand' : 'sc.next', { time, pool: poolName(pool(n.poolId)) });
+}
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let rows = { time: [], cycle: [] };
+const poolSelect = (value, onchange, s = el('select')) => {
+  s.replaceChildren(el('option', { value: '', textContent: t('choose') }), ...S.pools.map(p => el('option', { value: p.id, textContent: poolName(p) })));
+  s.value = value || ''; s.onchange = () => onchange(s.value);
+  return s;
+};
+function openSchedule(m) {
+  editId = m.id;
+  const s = m.schedule || { mode: 'off' };
+  rows = {
+    time: s.windows ? structuredClone(s.windows) : [{ from: '22:00', to: '06:00', days: [0, 1, 2, 3, 4, 5, 6], poolId: '' }],
+    cycle: s.steps ? s.steps.map(x => ({ poolId: x.poolId, hours: x.minutes / 60 })) : [{ poolId: m.normalPoolId, hours: 6 }, { poolId: '', hours: 18 }],
+  };
+  $('schedTitle').textContent = t('sc.title', { miner: m.name });
+  $('schedMode').value = s.mode;
+  poolSelect(m.normalPoolId, () => {}, $('schedPool'));
+  msg('schedMsg', ''); drawSchedule(); $('schedDlg').showModal();
+}
+function drawSchedule() {
+  const mode = $('schedMode').value, list = rows[mode] || [];
+  $('schedNormal').hidden = mode !== 'time'; $('schedList').hidden = $('schedNote').hidden = mode === 'off';
+  $('schedAdd').textContent = t(mode === 'time' ? 'sc.addWindow' : 'sc.addStep'); $('schedAdd').disabled = list.length >= 10;
+  $('schedNote').textContent = t(mode === 'time' ? 'sc.timeNote' : 'sc.cycleNote', { zone });
+  const field = (label, input) => el('label', {}, t(label), input);
+  $('schedRows').replaceChildren(...list.map((r, i) => {
+    const remove = el('button', { type: 'button', className: 'x del', textContent: '✕', title: t('sc.remove'), onclick: () => { list.splice(i, 1); drawSchedule(); } });
+    remove.setAttribute('aria-label', t('sc.remove'));
+    const choose = field('sc.pool', poolSelect(r.poolId, v => { r.poolId = v; }));
+    if (mode === 'cycle') {
+      return el('div', { className: 'srow' }, choose, el('div', { className: 'last' },
+        field('sc.hours', el('input', { type: 'number', min: 0.25, max: 720, step: 0.25, value: r.hours, oninput: e => { r.hours = e.target.value; } })), remove));
+    }
+    const time = k => el('input', { type: 'time', value: r[k], oninput: e => { r[k] = e.target.value; } });
+    const days = [1, 2, 3, 4, 5, 6, 0].map(d => {
+      const b = el('button', { type: 'button', className: 'day', textContent: new Date(2024, 0, 7 + d).toLocaleDateString(I18N.locale(lang), { weekday: 'short' }) }); // 7 Jan 2024 = Sunday
+      const show = () => b.setAttribute('aria-pressed', r.days.includes(d));
+      b.onclick = () => { r.days = r.days.includes(d) ? r.days.filter(x => x !== d) : [...r.days, d]; show(); };
+      show();
+      return b;
+    });
+    return el('div', { className: 'srow' }, el('div', { className: 'cols' }, field('sc.from', time('from')), field('sc.to', time('to'))), choose,
+      el('div', { className: 'last' }, el('div', { className: 'days' }, ...days), remove));
+  }));
+}
+$('schedMode').onchange = () => { msg('schedMsg', ''); drawSchedule(); };
+$('schedAdd').onclick = () => {
+  if ($('schedMode').value === 'time') rows.time.push({ from: '', to: '', days: [0, 1, 2, 3, 4, 5, 6], poolId: '' }); else rows.cycle.push({ poolId: '', hours: 6 });
+  drawSchedule();
+};
+$('schedClose').onclick = () => $('schedDlg').close();
+$('schedDlg').querySelector('form').onsubmit = e => { e.preventDefault(); $('schedSave').click(); };
+$('schedSave').onclick = async () => {
+  const mode = $('schedMode').value, body = { mode, timeZone: zone };
+  if (mode === 'time') { body.windows = rows.time; body.normalPoolId = $('schedPool').value; }
+  if (mode === 'cycle') body.steps = rows.cycle.map(r => ({ poolId: r.poolId, minutes: Number(r.hours) * 60 }));
+  $('schedSave').disabled = true;
+  try { await call('POST', `/api/miners/${editId}/schedule`, body); $('schedDlg').close(); toast(t('saved')); drawn = -1; await refresh(); }
+  catch (e) { msg('schedMsg', e.message); }
+  $('schedSave').disabled = false;
+};
+
+// ---------- network scan ----------
+// Keeps addresses that are already entered and fills the free fields. LAN and Wi-Fi cannot be told apart
+// for sure from outside: a single address counts as Wi-Fi if the miner reports a Wi-Fi signal.
+function splitIps(h, m = { lan: '', wlan: '' }) {
+  const out = { lan: m.lan, wlan: m.wlan };
+  const fresh = h.ips.filter(ip => ip !== m.lan && ip !== m.wlan);
+  if (fresh.length === 1 && !m.lan && !m.wlan && h.rssi < 0) return { lan: '', wlan: fresh[0] };
+  for (const k of ['lan', 'wlan']) if (!out[k] && fresh.length) out[k] = fresh.shift();
+  return fresh.length ? null : out; // null: no room, must be changed by hand
+}
+const entriesOf = h => S.miners.filter(m => [...m.addresses, ...m.ips].some(ip => h.ips.includes(ip)));
+function drawHits(found) {
+  $('hits').replaceChildren(...found.map(h => {
+    const known = entriesOf(h), missing = known.filter(m => h.ips.some(ip => !m.addresses.includes(ip)) && splitIps(h, m));
+    const btns = el('div', { className: 'btns' });
+    if (missing.length) btns.append(el('button', { type: 'button', className: 'x', textContent: t('find.take'), onclick: async e => {
+      e.target.disabled = true;
+      try {
+        for (const m of missing) await call('PUT', `/api/miners/${m.id}`, { name: m.name, port: m.port, ...splitIps(h, m) });
+        toast(t('find.taken'));
+      } catch (x) { msg('scanMsg', x.message); }
+      await refresh(); drawHits(found);
+    } }));
+    btns.append(el('button', { type: 'button', className: 'x', textContent: t(known.length ? 'find.more' : 'find.add'), onclick: () => {
+      $('scanDlg').close();
+      openMiner(null, { name: h.hostname, ...(known[0]?.addresses.length ? { lan: known[0].lan, wlan: known[0].wlan } : splitIps(h)) });
+    } }));
+    return el('div', { className: 'hit' }, el('div', { className: 'm-name', textContent: h.hostname || h.model || 'Miner' }),
+      el('div', { className: 'm-meta', textContent: [h.model, h.hashrate !== null ? hash(h.hashrate) : '', h.ips.join(' + ')].filter(Boolean).join(' · ') }),
+      ...(known.length ? [el('div', { className: 'm-meta ok', textContent: t('find.known', { names: known.map(m => t('find.port', m)).join(', ') }) })] : []), btns);
+  }));
+}
+async function runScan() {
+  $('scanGo').disabled = true; $('hits').replaceChildren(); msg('scanMsg', t('find.run'), 'dim');
+  try {
+    const r = await call('POST', '/api/scan', { range: $('scanDlg').querySelector('form').elements.range.value });
+    await refresh();
+    msg('scanMsg', t('find.done', { n: r.found.length, range: r.ranges.join(', ') }), r.found.length ? 'ok' : 'wrn');
+    drawHits(r.found);
+  } catch (e) { msg('scanMsg', e.message); }
+  $('scanGo').disabled = false;
+}
+$('scanDlg').querySelector('form').onsubmit = e => { e.preventDefault(); if (!$('scanGo').disabled) runScan(); };
+$('scanClose').onclick = () => $('scanDlg').close();
+$('findMiner').onclick = () => guard(() => {
+  $('scanDlg').showModal(); if (!$('scanGo').disabled) runScan();
+});
+
+// ---------- theme and matrix rain (per device) ----------
+$('openSet').onclick = () => { $('rainOn').checked = store.get('mc.rain') !== '0'; $('setDlg').showModal(); };
+$('theme').onchange = e => { MCTheme.save(e.target.value); MCTheme.apply(e.target.value); applyLang(); startRain(); };
+$('rainOn').onchange = e => { store.set('mc.rain', e.target.checked ? '1' : '0'); startRain(); };
+const canvas = $('rain'), ctx = canvas.getContext('2d'), CELL = 16, CHARS = '01アカサタナハマヤラワ₿⛏ABCDEF0123456789';
+let cols = [], rainTimer = null;
+function sizeRain() { canvas.width = innerWidth; canvas.height = innerHeight; cols = Array.from({ length: Math.ceil(innerWidth / CELL) }, () => Math.random() * -50); }
+function rain() {
+  if (document.hidden) return;
+  ctx.fillStyle = `rgba(${THEME.bgRgb},.08)`; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = THEME.g; ctx.font = CELL + 'px monospace';
+  cols.forEach((y, i) => {
+    ctx.fillText(CHARS[Math.floor(Math.random() * CHARS.length)], i * CELL, y * CELL);
+    cols[i] = y * CELL > canvas.height && Math.random() > .975 ? 0 : y + 1;
+  });
+}
+function startRain() {
+  clearInterval(rainTimer); ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (store.get('mc.rain') !== '0' && !matchMedia('(prefers-reduced-motion: reduce)').matches) rainTimer = setInterval(rain, 60);
+}
+addEventListener('resize', sizeRain);
+
+sizeRain(); startRain(); applyLang();
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

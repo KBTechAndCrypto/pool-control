@@ -1,0 +1,27 @@
+# systemd unit for Pool Control (installed by install.sh, which fills in @NODE@ and @USER@).
+# Settings are in /etc/poolcontrol.env  ->  after changing: sudo systemctl restart poolcontrol
+[Unit]
+Description=Pool Control (Stratum proxy for home miners)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Environment=DATA_DIR=/var/lib/poolcontrol
+EnvironmentFile=-/etc/poolcontrol.env
+ExecStart=@NODE@ /opt/poolcontrol/app/server.js
+Restart=on-failure
+RestartSec=5
+# /var/lib/poolcontrol is created and owned by the service user
+StateDirectory=poolcontrol
+# the program only needs to write its own data folder
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

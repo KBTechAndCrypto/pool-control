@@ -1,0 +1,9 @@
+{
+  "name": "pool-control",
+  "version": "1.4.3",
+  "description": "Small Stratum V1 proxy for home miners: switch pools per miner in the browser. No dependencies.",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": { "start": "node app/server.js" },
+  "engines": { "node": ">=18" }
+}

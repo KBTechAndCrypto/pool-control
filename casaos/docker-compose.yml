@@ -1,0 +1,20 @@
+# Pool Control - CasaOS / Portainer stack (absolute paths, paste into the web editor)
+# Docker with the whole project folder? Use docker/docker-compose.yml instead.
+#
+# Files on the server (default folder, change with PC_DIR):
+#   /DATA/AppData/poolcontrol/app/...   the program (read-only in the container)
+#   /DATA/AppData/poolcontrol/data      pools, miners, password (created automatically)
+services:
+  poolcontrol:
+    image: node:22-alpine
+    container_name: poolcontrol
+    network_mode: host             # new miner ports work without editing this stack (Linux only)
+    restart: unless-stopped
+    command: ["node", "/srv/app/server.js"]
+    environment:
+      - WEB_PORT=${WEB_PORT:-18091}
+      - UI_PASSWORD=${UI_PASSWORD:-}   # optional: fixed password; easier: set one in the web settings
+    volumes:
+      - ${PC_DIR:-/DATA/AppData/poolcontrol}/app:/srv/app:ro
+      - ${PC_DIR:-/DATA/AppData/poolcontrol}/data:/srv/data
+      - /etc/localtime:/etc/localtime:ro
